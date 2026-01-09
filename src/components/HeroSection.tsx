@@ -24,7 +24,7 @@ interface EventStop {
 const EVENT_STOPS: EventStop[] = [
   {
     id: "shagan",
-    title: "Shagan: The Sacred Blessing",
+    title: "Shaagan: The Sacred Blessing",
     date: "January 21, 2026",
     time: "6:00 PM",
     label: "Shagan",
