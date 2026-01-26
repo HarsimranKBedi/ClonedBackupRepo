@@ -1,0 +1,43 @@
+name: PR Summary Script Runner
+
+on:
+  # ✅ For testing while workflow is not in main
+  push:
+    branches:
+      - test_feature_branch
+
+  # ✅ For real PR summary
+  pull_request:
+    types: [opened, synchronize, edited, reopened]
+
+jobs:
+  pr-summary:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # ✅ PR summary script should run only for PR events
+      - name: Run PR Summary Script (PR event)
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_CREATED_AT: ${{ github.event.pull_request.created_at }}
+          PR_HEAD_BRANCH: ${{ github.head_ref }}
+          PR_BASE_BRANCH: ${{ github.base_ref }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_REVIEWERS_JSON: ${{ toJson(github.event.pull_request.requested_reviewers) }}
+        run: node scripts/prSummary.js
+
+      # ✅ On push just print a message (because push doesn’t have PR fields)
+      - name: Push trigger test log
+        if: ${{ github.event_name == 'push' }}
+        run: echo "✅ Push event detected. PR Summary script runs only on PR events."
