@@ -80,6 +80,7 @@ async function main() {
   console.log("----------------------------------");
 
   // ✅ Email subject + body
+  //TESTING IF SONARQUBE WORKS
   const subject = `PR #${prNumber} - ${prTitle}`;
   const body = `
 PR Summary
