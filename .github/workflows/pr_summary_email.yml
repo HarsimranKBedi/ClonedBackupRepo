@@ -52,6 +52,10 @@ jobs:
           EMAIL_TO: harbedi13@gmail.com
           # EMAIL_TO: ${{ secrets.TEAM_EMAILS }}
 
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_PROJECT_KEY: ${{ secrets.SONAR_PROJECT_KEY }}
+
         run: node .github/scripts/prSummary.cjs
 
       # ✅ On push: just log a message (push doesn't contain PR values)

@@ -1,6 +1,6 @@
 // scripts/prSummary.js
 // Reads PR details from env variables, prints them in Actions logs,
-// and sends an email using SMTP (Nodemailer).
+// fetches SonarQube/SonarCloud PR metrics, and sends email via SMTP.
 
 const nodemailer = require("nodemailer");
 
@@ -21,20 +21,74 @@ function parseReviewers(jsonString) {
   }
 }
 
+// ✅ fetch sonar metrics for THIS PR
+async function fetchSonarMetrics() {
+  const sonarHost = getEnv("SONAR_HOST_URL");        // ex: https://sonarcloud.io
+  const sonarToken = getEnv("SONAR_TOKEN");          // secret token
+  const projectKey = getEnv("SONAR_PROJECT_KEY");    // your project key
+  const prNumber = getEnv("PR_NUMBER");              // from GitHub PR event
+
+  // If Sonar not configured, skip silently
+  if (!sonarHost || !sonarToken || !projectKey || !prNumber) {
+    return null;
+  }
+
+  // ✅ metrics you requested
+  const metricKeys = [
+    "coverage",
+    "bugs",
+    "vulnerabilities",
+    "code_smells",
+    "duplicated_lines_density",
+    "security_hotspots",
+  ];
+
+  const base = sonarHost.replace(/\/$/, "");
+  const url =
+    `${base}/api/measures/component?component=${encodeURIComponent(projectKey)}` +
+    `&metricKeys=${encodeURIComponent(metricKeys.join(","))}` +
+    `&pullRequest=${encodeURIComponent(prNumber)}`;
+
+  // ✅ Sonar uses Basic Auth: token as username, empty password
+  const authHeader = Buffer.from(`${sonarToken}:`).toString("base64");
+
+  const res = await fetch(url, {
+    headers: {
+      Authorization: `Basic ${authHeader}`,
+      Accept: "application/json",
+    },
+  });
+
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Sonar API failed (${res.status}): ${text}`);
+  }
+
+  const data = await res.json();
+  const measures = data?.component?.measures || [];
+
+  // Convert array -> object { metric: value }
+  const map = {};
+  for (const m of measures) {
+    map[m.metric] = m.value ?? "N/A";
+  }
+
+  return map;
+}
+
 async function sendEmail(subject, textBody) {
-  // These will come from GitHub Secrets (or hardcode for testing - not recommended)
   const smtpHost = getEnv("SMTP_HOST", true);
   const smtpPort = parseInt(getEnv("SMTP_PORT", true), 10);
   const smtpUser = getEnv("SMTP_USER", true);
   const smtpPass = getEnv("SMTP_PASS", true);
 
-  const emailFrom = getEnv("EMAIL_FROM", true); // ex: "harbedi13@gmail.com"
-  const emailTo = getEnv("EMAIL_TO", true);     // ex: "harbedi13@gmail.com"
+  const emailFrom = getEnv("EMAIL_FROM", true);
+  const emailTo = getEnv("EMAIL_TO", true);
 
   const transporter = nodemailer.createTransport({
     host: smtpHost,
     port: smtpPort,
-    secure: smtpPort === 465, // true only for 465, false for 587
+    secure: smtpPort === 465,
     auth: {
       user: smtpUser,
       pass: smtpPass,
@@ -44,7 +98,7 @@ async function sendEmail(subject, textBody) {
   await transporter.sendMail({
     from: emailFrom,
     to: emailTo,
-    subject: subject,
+    subject,
     text: textBody,
   });
 }
@@ -63,6 +117,26 @@ async function main() {
   const reviewers = parseReviewers(reviewersJson);
   const reviewersText = reviewers.length ? reviewers.join(", ") : "None assigned";
 
+  // ✅ Fetch Sonar metrics
+  let sonarMetrics = null;
+  try {
+    sonarMetrics = await fetchSonarMetrics();
+  } catch (err) {
+    console.log("⚠️ Sonar fetch failed:", err.message);
+  }
+
+  const sonarText = sonarMetrics
+    ? `
+SonarQube PR Metrics:
+Coverage (%)                : ${sonarMetrics.coverage ?? "N/A"}
+Bugs                        : ${sonarMetrics.bugs ?? "N/A"}
+Vulnerabilities             : ${sonarMetrics.vulnerabilities ?? "N/A"}
+Code Smells                 : ${sonarMetrics.code_smells ?? "N/A"}
+Security Hotspots           : ${sonarMetrics.security_hotspots ?? "N/A"}
+Duplicated Lines Density %  : ${sonarMetrics.duplicated_lines_density ?? "N/A"}
+`.trim()
+    : "SonarQube PR Metrics: Not available / not configured";
+
   // ✅ Logs in Actions
   console.log("✅ PR SUMMARY (Logs in Actions)");
   console.log("----------------------------------");
@@ -74,13 +148,11 @@ async function main() {
   console.log(`To Branch     : ${prBaseBranch}`);
   console.log(`Reviewers     : ${reviewersText}`);
   console.log(`PR Link       : ${prUrl}`);
-  console.log("SMTP_USER:", process.env.SMTP_USER);
-  console.log("SMTP_HOST:", process.env.SMTP_HOST);
-  console.log("SMTP_PORT:", process.env.SMTP_PORT);
+  console.log("----------------------------------");
+  console.log(sonarText);
   console.log("----------------------------------");
 
   // ✅ Email subject + body
-  //TESTING IF SONARQUBE WORKS
   const subject = `PR #${prNumber} - ${prTitle}`;
   const body = `
 PR Summary
@@ -93,10 +165,11 @@ From Branch   : ${prHeadBranch}
 To Branch     : ${prBaseBranch}
 Reviewers     : ${reviewersText}
 PR Link       : ${prUrl}
+
+${sonarText}
 `.trim();
 
   // ✅ Send email only if SMTP variables exist
-  // This helps you test without secrets first.
   const smtpHost = getEnv("SMTP_HOST");
   if (!smtpHost) {
     console.log("⚠️ SMTP not configured. Skipping email sending.");
