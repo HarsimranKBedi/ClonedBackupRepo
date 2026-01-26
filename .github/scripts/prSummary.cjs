@@ -1,12 +1,13 @@
 // scripts/prSummary.js
 // Reads PR details from env variables, prints them in Actions logs,
-// fetches SonarQube/SonarCloud PR metrics, and sends email via SMTP.
+// waits for SonarQube/SonarCloud metrics (retry),
+// then sends email via SMTP (Nodemailer).
 
 const nodemailer = require("nodemailer");
 
 function getEnv(name, required = false) {
   const value = process.env[name];
-  if (required && !value) {
+  if (required && (!value || value.trim() === "")) {
     throw new Error(`Missing required env variable: ${name}`);
   }
   return value || null;
@@ -21,8 +22,12 @@ function parseReviewers(jsonString) {
   }
 }
 
-// ✅ fetch sonar metrics for THIS PR
-async function fetchSonarMetrics() {
+async function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// ✅ fetch sonar metrics for THIS PR (WITH WAIT + RETRY)
+async function fetchSonarMetricsWithRetry() {
   const sonarHost = getEnv("SONAR_HOST_URL");        // ex: https://sonarcloud.io
   const sonarToken = getEnv("SONAR_TOKEN");          // secret token
   const projectKey = getEnv("SONAR_PROJECT_KEY");    // your project key
@@ -33,7 +38,6 @@ async function fetchSonarMetrics() {
     return null;
   }
 
-  // ✅ metrics you requested
   const metricKeys = [
     "coverage",
     "bugs",
@@ -49,31 +53,47 @@ async function fetchSonarMetrics() {
     `&metricKeys=${encodeURIComponent(metricKeys.join(","))}` +
     `&pullRequest=${encodeURIComponent(prNumber)}`;
 
-  // ✅ Sonar uses Basic Auth: token as username, empty password
   const authHeader = Buffer.from(`${sonarToken}:`).toString("base64");
 
-  const res = await fetch(url, {
-    headers: {
-      Authorization: `Basic ${authHeader}`,
-      Accept: "application/json",
-    },
-  });
+  const MAX_TRIES = 12;   // 12 times
+  const WAIT_MS = 10000;  // 10 sec each => 2 min total
 
-  if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`Sonar API failed (${res.status}): ${text}`);
+  for (let attempt = 1; attempt <= MAX_TRIES; attempt++) {
+    console.log(`🔄 Waiting for Sonar metrics... attempt ${attempt}/${MAX_TRIES}`);
+
+    const res = await fetch(url, {
+      headers: {
+        Authorization: `Basic ${authHeader}`,
+        Accept: "application/json",
+      },
+    });
+
+    if (!res.ok) {
+      const text = await res.text();
+      throw new Error(`Sonar API failed (${res.status}): ${text}`);
+    }
+
+    const data = await res.json();
+    const measures = data?.component?.measures || [];
+
+    // Convert array -> object { metric: value }
+    const map = {};
+    for (const m of measures) {
+      map[m.metric] = m.value ?? "N/A";
+    }
+
+    // ✅ Check if Sonar has started returning real values
+    if (Object.keys(map).length > 0) {
+      console.log("✅ Sonar metrics ready!");
+      return map;
+    }
+
+    console.log("⏳ Sonar not ready yet... sleeping 10 seconds...");
+    await sleep(WAIT_MS);
   }
 
-  const data = await res.json();
-  const measures = data?.component?.measures || [];
-
-  // Convert array -> object { metric: value }
-  const map = {};
-  for (const m of measures) {
-    map[m.metric] = m.value ?? "N/A";
-  }
-
-  return map;
+  console.log("⚠️ Sonar metrics still not ready after waiting.");
+  return null;
 }
 
 async function sendEmail(subject, textBody) {
@@ -88,7 +108,7 @@ async function sendEmail(subject, textBody) {
   const transporter = nodemailer.createTransport({
     host: smtpHost,
     port: smtpPort,
-    secure: smtpPort === 465,
+    secure: smtpPort === 465, // true only for 465, false for 587
     auth: {
       user: smtpUser,
       pass: smtpPass,
@@ -117,10 +137,10 @@ async function main() {
   const reviewers = parseReviewers(reviewersJson);
   const reviewersText = reviewers.length ? reviewers.join(", ") : "None assigned";
 
-  // ✅ Fetch Sonar metrics
+  // ✅ Wait for Sonar metrics
   let sonarMetrics = null;
   try {
-    sonarMetrics = await fetchSonarMetrics();
+    sonarMetrics = await fetchSonarMetricsWithRetry();
   } catch (err) {
     console.log("⚠️ Sonar fetch failed:", err.message);
   }
@@ -135,7 +155,7 @@ Code Smells                 : ${sonarMetrics.code_smells ?? "N/A"}
 Security Hotspots           : ${sonarMetrics.security_hotspots ?? "N/A"}
 Duplicated Lines Density %  : ${sonarMetrics.duplicated_lines_density ?? "N/A"}
 `.trim()
-    : "SonarQube PR Metrics: Not available / not configured";
+    : "SonarQube PR Metrics: Not available / not configured / not ready";
 
   // ✅ Logs in Actions
   console.log("✅ PR SUMMARY (Logs in Actions)");
