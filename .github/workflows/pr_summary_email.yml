@@ -1,12 +1,12 @@
-name: PR Summary Script Runner
+name: PR Summary + Email (Script Runner)
 
 on:
-  # ✅ For testing while workflow is not in main
+  # ✅ For testing before workflow is merged into main
   push:
     branches:
-      - test_feature_branch
+      - your-feature-branch-name
 
-  # ✅ For real PR summary
+  # ✅ Real PR triggers
   pull_request:
     types: [opened, synchronize, edited, reopened]
 
@@ -23,10 +23,11 @@ jobs:
         with:
           node-version: "20"
 
-      # ✅ PR summary script should run only for PR events
+      # ✅ On PR event: run the script with PR values
       - name: Run PR Summary Script (PR event)
         if: ${{ github.event_name == 'pull_request' }}
         env:
+          # PR details from GitHub Actions payload
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
@@ -35,8 +36,22 @@ jobs:
           PR_BASE_BRANCH: ${{ github.base_ref }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           PR_REVIEWERS_JSON: ${{ toJson(github.event.pull_request.requested_reviewers) }}
-        run: node .github/scripts/prSummary.js
-      # ✅ On push just print a message (because push doesn’t have PR fields)
+
+          # ✅ SMTP config (later use secrets)
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+
+          # ✅ TEMP hardcoded (for now)
+          # If SMTP_* are not set, your script will skip mailing anyway
+          EMAIL_TO: harbedi13@gmail.com
+          # EMAIL_TO: ${{ secrets.TEAM_EMAILS }}
+
+        run: node scripts/prSummary.js
+
+      # ✅ On push: just log a message (push doesn't contain PR values)
       - name: Push trigger test log
         if: ${{ github.event_name == 'push' }}
-        run: echo "✅ Push event detected. PR Summary script runs only on PR events."
+        run: echo "✅ Push event detected. PR email step skipped."
