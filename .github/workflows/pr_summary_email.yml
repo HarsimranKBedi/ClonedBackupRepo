@@ -52,7 +52,7 @@ jobs:
           EMAIL_TO: harbedi13@gmail.com
           # EMAIL_TO: ${{ secrets.TEAM_EMAILS }}
 
-        run: node .github/scripts/prSummary.js
+        run: node .github/scripts/prSummary.cjs
 
       # ✅ On push: just log a message (push doesn't contain PR values)
       - name: Push trigger test log
