@@ -146,7 +146,7 @@ const Index = () => {
           date="January 23, 2026"
           time="3:00 PM"
           venue="Agrasen Foundation"
-          description="The Doli is a deeply emotional moment as the bride steps into a new chapter, but but but will she??, carrying love, memories, and blessings from her family into her future."
+          description="The Doli is a deeply emotional moment as the bride steps into a new chapter, carrying love, memories, and blessings from her family into her future."
           image={doli}
           imageAlt="Doli Ceremony"
         />
