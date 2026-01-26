@@ -74,6 +74,9 @@ async function main() {
   console.log(`To Branch     : ${prBaseBranch}`);
   console.log(`Reviewers     : ${reviewersText}`);
   console.log(`PR Link       : ${prUrl}`);
+  console.log("SMTP_USER:", process.env.SMTP_USER);
+  console.log("SMTP_HOST:", process.env.SMTP_HOST);
+  console.log("SMTP_PORT:", process.env.SMTP_PORT);
   console.log("----------------------------------");
 
   // ✅ Email subject + body
