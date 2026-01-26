@@ -35,8 +35,7 @@ jobs:
           PR_BASE_BRANCH: ${{ github.base_ref }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           PR_REVIEWERS_JSON: ${{ toJson(github.event.pull_request.requested_reviewers) }}
-        run: node scripts/prSummary.js
-
+        run: node .github/scripts/prSummary.js
       # ✅ On push just print a message (because push doesn’t have PR fields)
       - name: Push trigger test log
         if: ${{ github.event_name == 'push' }}
