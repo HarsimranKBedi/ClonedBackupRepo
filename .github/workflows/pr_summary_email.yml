@@ -4,7 +4,7 @@ on:
   # ✅ For testing before workflow is merged into main
   push:
     branches:
-      - your-feature-branch-name
+      - test_feature_branch
 
   # ✅ Real PR triggers
   pull_request:
@@ -22,6 +22,9 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "20"
+      
+      - name: Install Node dependencies
+        run: npm install
 
       # ✅ On PR event: run the script with PR values
       - name: Run PR Summary Script (PR event)
@@ -49,7 +52,7 @@ jobs:
           EMAIL_TO: harbedi13@gmail.com
           # EMAIL_TO: ${{ secrets.TEAM_EMAILS }}
 
-        run: node scripts/prSummary.js
+        run: node .github/scripts/prSummary.js
 
       # ✅ On push: just log a message (push doesn't contain PR values)
       - name: Push trigger test log
