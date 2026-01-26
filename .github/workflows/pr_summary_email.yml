@@ -1,0 +1,64 @@
+name: PR Summary + Email (Script Runner)
+
+on:
+  # ✅ For testing before workflow is merged into main
+  push:
+    branches:
+      - test_feature_branch
+
+  # ✅ Real PR triggers
+  pull_request:
+    types: [opened, synchronize, edited]
+
+jobs:
+  pr-summary:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      
+      - name: Install Node dependencies
+        run: npm install
+
+      # ✅ On PR event: run the script with PR values
+      - name: Run PR Summary Script (PR event)
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          # PR details from GitHub Actions payload
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_CREATED_AT: ${{ github.event.pull_request.created_at }}
+          PR_HEAD_BRANCH: ${{ github.head_ref }}
+          PR_BASE_BRANCH: ${{ github.base_ref }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_REVIEWERS_JSON: ${{ toJson(github.event.pull_request.requested_reviewers) }}
+
+          # ✅ SMTP config (later use secrets)
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_PORT: ${{ secrets.SMTP_PORT }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          EMAIL_FROM: ${{ secrets.EMAIL_FROM }}
+
+          # ✅ TEMP hardcoded (for now)
+          # If SMTP_* are not set, your script will skip mailing anyway
+          EMAIL_TO: harbedi13@gmail.com
+          # EMAIL_TO: ${{ secrets.TEAM_EMAILS }}
+
+          SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_PROJECT_KEY: ${{ secrets.SONAR_PROJECT_KEY }}
+
+        run: node .github/scripts/prSummary.cjs
+
+      # ✅ On push: just log a message (push doesn't contain PR values)
+      - name: Push trigger test log
+        if: ${{ github.event_name == 'push' }}
+        run: echo "✅ Push event detected. PR email step skipped."
